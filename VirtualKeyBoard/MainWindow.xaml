@@ -5,262 +5,536 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:VirtualKeyboard"
         mc:Ignorable="d"
-        Title="WPF虚拟键盘" Height="400" Width="800"
-        Closing="MainWindow_Closing">
+        Title="WPF虚拟键盘" Height="550" Width="1000"
+        Closing="MainWindow_Closing"
+        WindowStartupLocation="CenterScreen"
+        Background="#F8F9FA">
     <Window.Resources>
-        <!-- 按键样式：区分按下/未按下状态 -->
+        <!-- 第一步：先定义复用的资源（阴影效果） -->
+        <DropShadowEffect x:Key="KeyButtonShadow"
+                          BlurRadius="2"
+                          ShadowDepth="1"
+                          Color="#00000020" />
+
+        <!-- 全局样式：统一字体 -->
+        <Style TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextOptions.TextRenderingMode" Value="ClearType" />
+        </Style>
+
+        <!-- 核心：按键样式（兼容动态渐变背景 + 交互效果） -->
         <Style x:Key="KeyButtonStyle" TargetType="Button">
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Margin" Value="2"/>
-            <Setter Property="Padding" Value="5"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <!-- 默认样式 -->
-            <Setter Property="Background" Value="#F0F0F0"/>
-            <Setter Property="BorderBrush" Value="#CCCCCC"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <!-- 按下样式 -->
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsPressed}" Value="True">
-                    <Setter Property="Background" Value="#3399FF"/>
-                    <Setter Property="Foreground" Value="White"/>
-                    <Setter Property="BorderBrush" Value="#2288EE"/>
-                </DataTrigger>
-            </Style.Triggers>
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="Padding" Value="8 6" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+
+            <!-- 移除：原固定Background Setter（这是绑定失效的核心原因） -->
+            <!-- <Setter Property="Background" Value="#E9ECEF"/> -->
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                BorderThickness="1"
+                                BorderBrush="FloralWhite"
+                                Effect="{StaticResource KeyButtonShadow}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- 修复：IsPressed绑定到Button自身（RelativeSource） -->
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#3399FF" />
+                                <Setter TargetName="border" Property="Effect" Value="{x:Null}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                            <!-- 简化：IsMouseOver只保留True状态（默认Opacity就是1，无需False Trigger） -->
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Opacity" Value="0.9" />
+                            </Trigger>
+                            <!-- 禁用状态 -->
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="#F1F3F5" />
+                                <Setter Property="Foreground" Value="#ADB5BD" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 功能键样式（轻微区分） -->
+        <Style x:Key="FunctionKeyStyle" BasedOn="{StaticResource KeyButtonStyle}" TargetType="Button">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#495057" />
+        </Style>
+
+        <!-- 控制键样式（如Shift/Enter/CapsLock） -->
+        <Style x:Key="ControlKeyStyle" BasedOn="{StaticResource KeyButtonStyle}" TargetType="Button">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#343A40" />
+        </Style>
+
+        <!-- 方向键样式 -->
+        <Style x:Key="DirectionKeyStyle" BasedOn="{StaticResource KeyButtonStyle}" TargetType="Button">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="#343A40" />
+            <Setter Property="Padding" Value="4 2" />
+        </Style>
+
+        <!-- 保存按钮样式（通过Template实现圆角） -->
+        <Style x:Key="SaveButtonStyle" TargetType="Button">
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="12 6" />
+            <Setter Property="Margin" Value="0 0 10 0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="BorderThickness" Value="0" />
+
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="#409EFF"
+                                CornerRadius="4"
+                                BorderThickness="0">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#66B1FF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border" Property="Background" Value="#337ECC" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="border" Property="Background" Value="#B3D8FF" />
+                                <Setter Property="Foreground" Value="#FFFFFF80" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="White" />
         </Style>
     </Window.Resources>
 
-    <Grid Margin="10">
+    <!-- 主容器：带圆角+阴影的键盘面板 -->
+    <Grid Margin="15">
         <Grid.RowDefinitions>
-            <RowDefinition/>
-            <RowDefinition/>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="60" />
         </Grid.RowDefinitions>
-        <!-- 虚拟键盘区域 -->
-        <Grid Grid.Row="0">
-            <!-- 第一行：功能键 -->
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
 
-            <!-- 1. 功能键行 (F1-F12) -->
-            <UniformGrid Grid.Row="0" Columns="12" Margin="0 0 0 5">
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF1" DataContext="{Binding F1}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF2" DataContext="{Binding F2}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF3" DataContext="{Binding F3}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF4" DataContext="{Binding F4}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF5" DataContext="{Binding F5}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF6" DataContext="{Binding F6}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF7" DataContext="{Binding F7}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF8" DataContext="{Binding F8}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF9" DataContext="{Binding F9}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF10" DataContext="{Binding F10}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF11" DataContext="{Binding F11}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF12" DataContext="{Binding F12}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-            </UniformGrid>
+        <!-- 键盘主体：白色背景+圆角+阴影 -->
+        <!-- 键盘主体：白色背景+圆角+阴影 -->
+        <Border Grid.Row="0"
+                CornerRadius="8"
+                Background="White"
+                Effect="{StaticResource KeyButtonShadow}"
+                Padding="15">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="10" />
+                </Grid.RowDefinitions>
 
-            <!-- 2. 数字行 (~ 1 2 ... 0 - = Backspace) -->
-            <UniformGrid Grid.Row="1" Columns="14" Margin="0 0 0 5">
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnTilde" DataContext="{Binding Tilde}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn1" DataContext="{Binding D1}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn2" DataContext="{Binding D2}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn3" DataContext="{Binding D3}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn4" DataContext="{Binding D4}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn5" DataContext="{Binding D5}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn6" DataContext="{Binding D6}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn7" DataContext="{Binding D7}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn8" DataContext="{Binding D8}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn9" DataContext="{Binding D9}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn0" DataContext="{Binding D0}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnMinus" DataContext="{Binding Minus}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnEquals" DataContext="{Binding Equals}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnBackspace" DataContext="{Binding Backspace}" Width="80">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-            </UniformGrid>
+                <!-- 1. 功能键行 (Esc + F1-F12) -->
+                <UniformGrid Grid.Row="0" Columns="13" Margin="0 0 0 8" Height="45">
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnEsc">
+                        <TextBlock Text="Esc" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF1">
+                        <TextBlock Text="F1" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF2">
+                        <TextBlock Text="F2" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF3">
+                        <TextBlock Text="F3" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF4">
+                        <TextBlock Text="F4" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF5">
+                        <TextBlock Text="F5" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF6">
+                        <TextBlock Text="F6" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF7">
+                        <TextBlock Text="F7" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF8">
+                        <TextBlock Text="F8" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF9">
+                        <TextBlock Text="F9" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF10">
+                        <TextBlock Text="F10" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF11">
+                        <TextBlock Text="F11" />
+                    </Button>
+                    <Button Style="{StaticResource FunctionKeyStyle}" x:Name="btnF12">
+                        <TextBlock Text="F12" />
+                    </Button>
+                </UniformGrid>
 
-            <!-- 3. 字母行 (Tab Q W ... L ; ' Enter) -->
-            <UniformGrid Grid.Row="2" Columns="13" Margin="0 0 0 5">
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnTab" DataContext="{Binding Tab}" Width="60">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnQ" DataContext="{Binding Q}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnW" DataContext="{Binding W}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnE" DataContext="{Binding E}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnR" DataContext="{Binding R}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnT" DataContext="{Binding T}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnY" DataContext="{Binding Y}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnU" DataContext="{Binding U}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnI" DataContext="{Binding I}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnO" DataContext="{Binding O}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnP" DataContext="{Binding P}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnLeftBracket" DataContext="{Binding LeftBracket}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnRightBracket" DataContext="{Binding RightBracket}" Width="80">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-            </UniformGrid>
+                <!-- 2. 数字行 (~ 1 2 ... 0 - = Backspace + Del) -->
+                <Grid Grid.Row="1" Margin="0 0 0 8" Height="45">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnTilde" Grid.Column="0">
+                        <TextBlock Text="~" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn1" Grid.Column="1">
+                        <TextBlock Text="1" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn2" Grid.Column="2">
+                        <TextBlock Text="2" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn3" Grid.Column="3">
+                        <TextBlock Text="3" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn4" Grid.Column="4">
+                        <TextBlock Text="4" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn5" Grid.Column="5">
+                        <TextBlock Text="5" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn6" Grid.Column="6">
+                        <TextBlock Text="6" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn7" Grid.Column="7">
+                        <TextBlock Text="7" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn8" Grid.Column="8">
+                        <TextBlock Text="8" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn9" Grid.Column="9">
+                        <TextBlock Text="9" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btn0" Grid.Column="10">
+                        <TextBlock Text="0" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnMinus" Grid.Column="11">
+                        <TextBlock Text="-" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnEquals" Grid.Column="12">
+                        <TextBlock Text="=" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnBackspace" Grid.Column="13">
+                        <TextBlock Text="Backspace" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnDelete" Grid.Column="14">
+                        <TextBlock Text="Del" />
+                    </Button>
+                </Grid>
 
-            <!-- 4. 大小写行 (Caps A S ... , . / Shift) -->
-            <UniformGrid Grid.Row="3" Columns="13" Margin="0 0 0 5">
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnCapsLock" DataContext="{Binding CapsLock}" Width="70">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnA" DataContext="{Binding A}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnS" DataContext="{Binding S}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnD" DataContext="{Binding D}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF" DataContext="{Binding F}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnG" DataContext="{Binding G}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnH" DataContext="{Binding H}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnJ" DataContext="{Binding J}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnK" DataContext="{Binding K}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnL" DataContext="{Binding L}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnSemicolon" DataContext="{Binding Semicolon}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnApostrophe" DataContext="{Binding Apostrophe}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnEnter" DataContext="{Binding Enter}" Width="90">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-            </UniformGrid>
+                <!-- 3. 字母行 (Tab Q W ... L ; ' | \) -->
+                <Grid Grid.Row="2" Margin="0 0 0 8" Height="45">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.5*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.5*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnTab" Grid.Column="0">
+                        <TextBlock Text="Tab" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnQ" Grid.Column="1">
+                        <TextBlock Text="Q" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnW" Grid.Column="2">
+                        <TextBlock Text="W" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnE" Grid.Column="3">
+                        <TextBlock Text="E" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnR" Grid.Column="4">
+                        <TextBlock Text="R" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnT" Grid.Column="5">
+                        <TextBlock Text="T" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnY" Grid.Column="6">
+                        <TextBlock Text="Y" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnU" Grid.Column="7">
+                        <TextBlock Text="U" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnI" Grid.Column="8">
+                        <TextBlock Text="I" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnO" Grid.Column="9">
+                        <TextBlock Text="O" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnP" Grid.Column="10">
+                        <TextBlock Text="P" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnLeftBracket" Grid.Column="11">
+                        <TextBlock Text="[" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnRightBracket" Grid.Column="12">
+                        <TextBlock Text="]" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnBackslash" Grid.Column="13">
+                        <TextBlock Text="| \" />
+                    </Button>
+                </Grid>
 
-            <!-- 5. 控制键行 (Shift Z X ... Shift) -->
-            <UniformGrid Grid.Row="4" Columns="11" Margin="0 0 0 5">
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnLShift" DataContext="{Binding LShiftKey}" Width="80">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnZ" DataContext="{Binding Z}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnX" DataContext="{Binding X}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnC" DataContext="{Binding C}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnV" DataContext="{Binding V}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnB" DataContext="{Binding B}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnN" DataContext="{Binding N}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnM" DataContext="{Binding M}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnComma" DataContext="{Binding Comma}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnPeriod" DataContext="{Binding Period}">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-                <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnRShift" DataContext="{Binding RShiftKey}" Width="90">
-                    <TextBlock Text="{Binding DisplayText}"/>
-                </Button>
-            </UniformGrid>
-        </Grid>
-        <DockPanel Grid.Row="1">
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Height="40">
-                <TextBlock Name="Alert" VerticalAlignment="Center" Margin="0 0 15 0" Foreground="Green"/>                
-                <Button Content="Save" Click="ButtonBase_OnClick" VerticalAlignment="Center"/>
+                <!-- 4. 大小写行 (Caps A S ... , . / Enter) -->
+                <Grid Grid.Row="3" Margin="0 0 0 8" Height="45">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.5*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.5*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnCapsLock" Grid.Column="0">
+                        <TextBlock Text="Caps" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnA" Grid.Column="1">
+                        <TextBlock Text="A" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnS" Grid.Column="2">
+                        <TextBlock Text="S" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnD" Grid.Column="3">
+                        <TextBlock Text="D" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnF" Grid.Column="4">
+                        <TextBlock Text="F" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnG" Grid.Column="5">
+                        <TextBlock Text="G" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnH" Grid.Column="6">
+                        <TextBlock Text="H" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnJ" Grid.Column="7">
+                        <TextBlock Text="J" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnK" Grid.Column="8">
+                        <TextBlock Text="K" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnL" Grid.Column="9">
+                        <TextBlock Text="L" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnSemicolon" Grid.Column="10">
+                        <TextBlock Text=";" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnApostrophe" Grid.Column="11">
+                        <TextBlock Text="'" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnREnter" Grid.Column="13">
+                        <TextBlock Text="Enter" />
+                    </Button>
+                </Grid>
+
+                <!-- 5. 控制键行 (Shift Z X ... Shift) -->
+                <Grid Grid.Row="4" Margin="0 0 0 8" Height="45">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.7*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.7*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnLShift" Grid.Column="0">
+                        <TextBlock Text="Shift" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnZ" Grid.Column="1">
+                        <TextBlock Text="Z" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnX" Grid.Column="2">
+                        <TextBlock Text="X" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnC" Grid.Column="3">
+                        <TextBlock Text="C" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnV" Grid.Column="4">
+                        <TextBlock Text="V" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnB" Grid.Column="5">
+                        <TextBlock Text="B" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnN" Grid.Column="6">
+                        <TextBlock Text="N" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnM" Grid.Column="7">
+                        <TextBlock Text="M" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnComma" Grid.Column="8">
+                        <TextBlock Text="," />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnPeriod" Grid.Column="9">
+                        <TextBlock Text="." />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnQuestion" Grid.Column="10">
+                        <TextBlock Text="/" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnShift" Grid.Column="11">
+                        <TextBlock Text="Shift" />
+                    </Button>
+                    <Button Style="{StaticResource DirectionKeyStyle}" x:Name="btnUp" Grid.Column="12">
+                        <TextBlock Text="↑" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnPageUp" Grid.Column="13">
+                        <TextBlock Text="PgUp" />
+                    </Button>
+                </Grid>
+
+                <!-- 6. 空格/控制键行 (Ctrl Win Alt 空格 AltGr Ctrl + 方向键) -->
+                <Grid Grid.Row="5" Margin="0 0 0 8" Height="45">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="4*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnLCtrl" Grid.Column="0">
+                        <TextBlock Text="Ctrl" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnLWin" Grid.Column="1">
+                        <TextBlock Text="Win" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnLAlt" Grid.Column="2">
+                        <TextBlock Text="Alt" />
+                    </Button>
+                    <Button Style="{StaticResource KeyButtonStyle}" x:Name="btnSpace" Grid.Column="3">
+                        <TextBlock Text=" " />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnRAlt" Grid.Column="4">
+                        <TextBlock Text="Alt" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnMenu" Grid.Column="5">
+                        <TextBlock Text="Menu" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnRCtrl" Grid.Column="6">
+                        <TextBlock Text="Ctrl" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnPageDown" Grid.Column="7">
+                        <TextBlock Text="PgDn" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnHome" Grid.Column="8">
+                        <TextBlock Text="Home" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnEnd" Grid.Column="9">
+                        <TextBlock Text="End" />
+                    </Button>
+                    <Button Style="{StaticResource ControlKeyStyle}" x:Name="btnInsert" Grid.Column="10">
+                        <TextBlock Text="Ins" />
+                    </Button>
+                    <Button Style="{StaticResource DirectionKeyStyle}" x:Name="btnLeft" Grid.Column="11">
+                        <TextBlock Text="←" />
+                    </Button>
+                    <Button Style="{StaticResource DirectionKeyStyle}" x:Name="btnDown" Grid.Column="12">
+                        <TextBlock Text="↓" />
+                    </Button>
+                    <Button Style="{StaticResource DirectionKeyStyle}" x:Name="btnRight" Grid.Column="13">
+                        <TextBlock Text="→" />
+                    </Button>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- 底部操作栏 -->
+        <Grid Grid.Row="1" Margin="15 0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 总按压次数显示（绑定到TotalPressCount） -->
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="总按压次数：" Foreground="#495057" FontSize="14" />
+                <TextBlock Text="{Binding TotalPressCount, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Foreground="#3399FF" FontSize="14" FontWeight="Medium" Margin="5 0 0 0" />
             </StackPanel>
-        </DockPanel>
+
+            <!-- 保存按钮+提示 -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="Alert"
+                           Foreground="#20C997"
+                           FontSize="14"
+                           Margin="0 0 15 0"
+                           VerticalAlignment="Center" />
+                <Button Style="{StaticResource SaveButtonStyle}"
+                        Content="保存数据"
+                        Click="ButtonBase_OnClick" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

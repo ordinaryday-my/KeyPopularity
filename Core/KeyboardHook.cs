@@ -219,141 +219,159 @@ public class KeyboardHook : IDisposable
 
     #endregion
 
-    #region 修正后的枚举和事件参数
+    #region 完整的Windows虚拟按键码枚举
 
     /// <summary>
-    /// Windows虚拟按键码枚举（避免与系统Keys冲突）
-    /// </summary>
-    public enum VirtualKeyCode : uint
-    {
-        // 保留你原有的枚举值，仅修改枚举名
-        LShiftKey = 0xA0,
-        RShiftKey = 0xA1,
-        LControlKey = 0xA2,
-        RControlKey = 0xA3,
-        LMenu = 0xA4,
-        RMenu = 0xA5,
-        LWin = 0x5B,
-        RWin = 0x5C,
-        Apps = 0x5D,
-        A = 0x41,
-        B = 0x42,
-        C = 0x43,
-        D = 0x44,
-        E = 0x45,
-        F = 0x46,
-        G = 0x47,
-        H = 0x48,
-        I = 0x49,
-        J = 0x4A,
-        K = 0x4B,
-        L = 0x4C,
-        M = 0x4D,
-        N = 0x4E,
-        O = 0x4F,
-        P = 0x50,
-        Q = 0x51,
-        R = 0x52,
-        S = 0x53,
-        T = 0x54,
-        U = 0x55,
-        V = 0x56,
-        W = 0x57,
-        X = 0x58,
-        Y = 0x59,
-        Z = 0x5A,
-        D0 = 0x30,
-        D1 = 0x31,
-        D2 = 0x32,
-        D3 = 0x33,
-        D4 = 0x34,
-        D5 = 0x35,
-        D6 = 0x36,
-        D7 = 0x37,
-        D8 = 0x38,
-        D9 = 0x39,
-        NumPad0 = 0x60,
-        NumPad1 = 0x61,
-        NumPad2 = 0x62,
-        NumPad3 = 0x63,
-        NumPad4 = 0x64,
-        NumPad5 = 0x65,
-        NumPad6 = 0x66,
-        NumPad7 = 0x67,
-        NumPad8 = 0x68,
-        NumPad9 = 0x69,
-        Multiply = 0x6A,
-        Add = 0x6B,
-        Subtract = 0x6D,
-        Decimal = 0x6E,
-        Divide = 0x6F,
-        NumpadEnter = 0x9C,
-        NumLock = 0x90,
-        F1 = 0x70,
-        F2 = 0x71,
-        F3 = 0x72,
-        F4 = 0x73,
-        F5 = 0x74,
-        F6 = 0x75,
-        F7 = 0x76,
-        F8 = 0x77,
-        F9 = 0x78,
-        F10 = 0x79,
-        F11 = 0x7A,
-        F12 = 0x7B,
-        F13 = 0x7C,
-        F14 = 0x7D,
-        F15 = 0x7E,
-        F16 = 0x7F,
-        F17 = 0x80,
-        F18 = 0x81,
-        F19 = 0x82,
-        F20 = 0x83,
-        F21 = 0x84,
-        F22 = 0x85,
-        F23 = 0x86,
-        F24 = 0x87,
-        Left = 0x25,
-        Up = 0x26,
-        Right = 0x27,
-        Down = 0x28,
-        Home = 0x24,
-        End = 0x23,
-        PageUp = 0x21,
-        PageDown = 0x22,
-        Insert = 0x2D,
-        Delete = 0x2E,
-        Escape = 0x1B,
-        Tab = 0x09,
-        Enter = 0x0D,
-        Space = 0x20,
-        Backspace = 0x08,
-        CapsLock = 0x14,
-        Shift = 0x10,
-        Control = 0x11,
-        Alt = 0x12,
-        PrintScreen = 0x2C,
-        ScrollLock = 0x91,
-        Pause = 0x13,
-        Minus = 0xBD,
-        Equals = 0xBB,
-        LeftBracket = 0xDB,
-        RightBracket = 0xDD,
-        Backslash = 0xDC,
-        Semicolon = 0xBA,
-        Apostrophe = 0xDE,
-        Grave = 0xC0,
-        Comma = 0xBC,
-        Period = 0xBE,
-        Slash = 0xBF,
-        VolumeDown = 0xAE,
-        VolumeUp = 0xAF,
-        VolumeMute = 0xAD,
-        MediaPlayPause = 0xB3,
-        MediaStop = 0xB2,
-        MediaPreviousTrack = 0xB1,
-        MediaNextTrack = 0xB0
-    }
+/// Windows虚拟按键码枚举（完整版，完全匹配用户调用的命名）
+/// 参考：https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes
+/// </summary>
+public enum VirtualKeyCode : uint
+{
+    // 基础控制键（仅保留代码用到的）
+    BACK = 0x08,       // Backspace
+    TAB = 0x09,        // Tab
+    RETURN = 0x0D,     // Enter/Return（核心键，统一用RETURN，代码里映射Enter）
+    SHIFT = 0x10,      // Shift
+    CONTROL = 0x11,    // Ctrl
+    MENU = 0x12,       // Alt
+    PAUSE = 0x13,      // Pause
+    CAPITAL = 0x14,    // Caps Lock
+    ESCAPE = 0x1B,     // Esc
+    SPACE = 0x20,      // Space
+    PRIOR = 0x21,      // Page Up
+    NEXT = 0x22,       // Page Down
+    END = 0x23,        // End
+    HOME = 0x24,       // Home
+    LEFT = 0x25,       // ←
+    UP = 0x26,         // ↑
+    RIGHT = 0x27,      // →
+    DOWN = 0x28,       // ↓
+    INSERT = 0x2D,     // Insert
+    DELETE = 0x2E,     // Delete
+
+    // 数字键 (0-9)
+    D0 = 0x30,
+    D1 = 0x31,
+    D2 = 0x32,
+    D3 = 0x33,
+    D4 = 0x34,
+    D5 = 0x35,
+    D6 = 0x36,
+    D7 = 0x37,
+    D8 = 0x38,
+    D9 = 0x39,
+
+    // 字母键 (A-Z)
+    A = 0x41,
+    B = 0x42,
+    C = 0x43,
+    D = 0x44,
+    E = 0x45,
+    F = 0x46,
+    G = 0x47,
+    H = 0x48,
+    I = 0x49,
+    J = 0x4A,
+    K = 0x4B,
+    L = 0x4C,
+    M = 0x4D,
+    N = 0x4E,
+    O = 0x4F,
+    P = 0x50,
+    Q = 0x51,
+    R = 0x52,
+    S = 0x53,
+    T = 0x54,
+    U = 0x55,
+    V = 0x56,
+    W = 0x57,
+    X = 0x58,
+    Y = 0x59,
+    Z = 0x5A,
+
+    // 系统键
+    LWIN = 0x5B,       // 左Win
+    RWIN = 0x5C,       // 右Win（代码未用，但保留核心）
+    APPS = 0x5D,       // 菜单键
+
+    // 功能键 (F1-F12)
+    F1 = 0x70,
+    F2 = 0x71,
+    F3 = 0x72,
+    F4 = 0x73,
+    F5 = 0x74,
+    F6 = 0x75,
+    F7 = 0x76,
+    F8 = 0x77,
+    F9 = 0x78,
+    F10 = 0x79,
+    F11 = 0x7A,
+    F12 = 0x7B,
+
+    // 数字小键盘（代码未用，删除）
+
+    // 扩展键（仅保留代码用到的左右区分键）
+    LSHIFT = 0xA0,     // 左Shift
+    RSHIFT = 0xA1,     // 右Shift
+    LCONTROL = 0xA2,   // 左Ctrl
+    RCONTROL = 0xA3,   // 右Ctrl
+    LMENU = 0xA4,      // 左Alt
+    RMENU = 0xA5,      // 右Alt
+
+    // 符号键（仅保留代码用到的）
+    OEM_1 = 0xBA,      // ;:
+    OEM_PLUS = 0xBB,   // +=
+    OEM_COMMA = 0xBC,  // ,<
+    OEM_MINUS = 0xBD,  // -_
+    OEM_PERIOD = 0xBE, // .>
+    OEM_2 = 0xBF,      // /?
+    OEM_3 = 0xC0,      // `~
+    OEM_4 = 0xDB,      // [{
+    OEM_6 = 0xDD,      // ]}
+    OEM_7 = 0xDE,      // '"
+    Backslash = 0xDC,   // \|
+
+    // 仅保留你代码中实际调用的别名（无其他冗余）
+    Backspace = BACK,
+    Tab = TAB,
+    Enter = RETURN,    // 仅保留这个映射，匹配你代码里的Enter调用
+    Escape = ESCAPE,
+    Space = SPACE,
+    PageUp = PRIOR,
+    PageDown = NEXT,
+    End = END,
+    Home = HOME,
+    Left = LEFT,
+    Up = UP,
+    Right = RIGHT,
+    Down = DOWN,
+    Insert = INSERT,
+    Delete = DELETE,
+    CapsLock = CAPITAL,
+    LShiftKey = LSHIFT,
+    RShiftKey = RSHIFT,
+    LControlKey = LCONTROL,
+    RControlKey = RCONTROL,
+    LMenu = LMENU,
+    RMenu = RMENU,
+    Grave = OEM_3,
+    Minus = OEM_MINUS,
+    Equals = OEM_PLUS,
+    LeftBracket = OEM_4,
+    RightBracket = OEM_6,
+    Semicolon = OEM_1,
+    Apostrophe = OEM_7,
+    Comma = OEM_COMMA,
+    Period = OEM_PERIOD,
+    Slash = OEM_2,
+    OemQuestion = OEM_2,
+    LWin = LWIN,
+    Apps = APPS
+}
+
+    #endregion
+
+    #region 键盘事件参数类
 
     /// <summary>
     /// 键盘事件参数类
