@@ -16,4 +16,15 @@
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4"/>
     </ItemGroup>
 
+    <ItemGroup>
+      <Folder Include="Resource\" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <None Remove="Resource\app-icon.ico" />
+      <Resource Include="Resource\app-icon.ico">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </Resource>
+    </ItemGroup>
+
 </Project>

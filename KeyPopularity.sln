@@ -2,8 +2,6 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core", "Core\Core.csproj", "{613DF379-7477-4141-BBFD-42C73E500C28}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FeaturesTests", "FeaturesTests\FeaturesTests.csproj", "{0DD749E5-EAA0-4EE7-BA6A-9B7401FE5C30}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VirtualKeyBoard", "VirtualKeyBoard\VirtualKeyBoard.csproj", "{C867D92B-35E1-4DDC-8C03-15B3ED19F3EF}"
 EndProject
 Global
@@ -16,10 +14,6 @@ Global
 		{613DF379-7477-4141-BBFD-42C73E500C28}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{613DF379-7477-4141-BBFD-42C73E500C28}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{613DF379-7477-4141-BBFD-42C73E500C28}.Release|Any CPU.Build.0 = Release|Any CPU
-		{0DD749E5-EAA0-4EE7-BA6A-9B7401FE5C30}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{0DD749E5-EAA0-4EE7-BA6A-9B7401FE5C30}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{0DD749E5-EAA0-4EE7-BA6A-9B7401FE5C30}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{0DD749E5-EAA0-4EE7-BA6A-9B7401FE5C30}.Release|Any CPU.Build.0 = Release|Any CPU
 		{C867D92B-35E1-4DDC-8C03-15B3ED19F3EF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{C867D92B-35E1-4DDC-8C03-15B3ED19F3EF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C867D92B-35E1-4DDC-8C03-15B3ED19F3EF}.Release|Any CPU.ActiveCfg = Release|Any CPU

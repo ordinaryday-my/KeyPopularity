@@ -4,10 +4,10 @@ using Newtonsoft.Json;
 
 namespace VirtualKeyBoard;
 
-public class DataPersistenceService
+public static class DataPersistenceService
 {
     // 数据存储路径（AppData目录，避免权限问题）
-    private static readonly string _dataFilePath = Path.Combine(
+    private static readonly string DataFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "WpfVirtualKeyboard",
         "keyCountData.json"
@@ -22,14 +22,14 @@ public class DataPersistenceService
         try
         {
             // 创建目录（如果不存在）
-            var directory = Path.GetDirectoryName(_dataFilePath);
-            if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
+            var directory = Path.GetDirectoryName(DataFilePath) ;
+            if (directory != null && !Directory.Exists(directory)) Directory.CreateDirectory(directory);
 
             // 序列化JSON（格式化输出，便于查看）
             var json = JsonConvert.SerializeObject(data, Formatting.Indented);
 
             // 写入文件（覆盖原有内容）
-            File.WriteAllText(_dataFilePath, json);
+            File.WriteAllText(DataFilePath, json);
         }
         catch (Exception ex)
         {
@@ -46,10 +46,10 @@ public class DataPersistenceService
         try
         {
             // 文件不存在则返回空模型
-            if (!File.Exists(_dataFilePath)) return new UserDataModel();
+            if (!File.Exists(DataFilePath)) return new UserDataModel();
 
             // 读取文件并反序列化
-            var json = File.ReadAllText(_dataFilePath);
+            var json = File.ReadAllText(DataFilePath);
             return JsonConvert.DeserializeObject<UserDataModel>(json) ?? new UserDataModel();
         }
         catch (Exception ex)
@@ -64,6 +64,6 @@ public class DataPersistenceService
     /// </summary>
     public static string GetDataFilePath()
     {
-        return _dataFilePath;
+        return DataFilePath;
     }
 }

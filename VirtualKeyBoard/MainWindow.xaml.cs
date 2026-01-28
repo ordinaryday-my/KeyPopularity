@@ -8,35 +8,39 @@ using System.Windows.Data;
 using System.Windows.Interop;
 using Core;
 using VirtualKeyBoard;
+using System.IO;
 
 namespace VirtualKeyboard;
 
-public partial class MainWindow : Window, INotifyPropertyChanged
+// ReSharper disable once ClassWithVirtualMembersNeverInherited.Global
+public partial class MainWindow : INotifyPropertyChanged
 {
     // 常量定义
-    private const int WM_USER = 0x400;
-    private const int WM_LBUTTONDBLCLK = 0x0203;
-    private const int WM_RBUTTONUP = 0x0205;
+    private const int WmUser = 0x400;
+    private const int WmLButtonDblClick = 0x0203;
+    private const int WmRButtonUp = 0x0205;
     private readonly Lock _saveLock = new(); // 保存锁（防止并发写入）
-    private readonly WindowInteropHelper _windowHelper; // 窗口句柄助手
-    private Dictionary<string, KeyboardHook.VirtualKeyCode> _buttonToVirtualKeyMap;
-    private HwndSource _hwndSource;
+    private readonly WindowInteropHelper? _windowHelper; // 窗口句柄助手
+    private Dictionary<string, KeyboardHook.VirtualKeyCode> _buttonToVirtualKeyMap = [];
 
     private bool _isTrayIconAdded; // 标记托盘是否已添加
 
     // 键盘钩子实例
-    private KeyboardHook _keyboardHook;
+    private KeyboardHook _keyboardHook = new();
 
     // 存储所有按键的映射（虚拟键码 → MKeyInfo）
     private readonly Dictionary<KeyboardHook.VirtualKeyCode, MKeyInfo> _keyMap = [];
-    private CancellationTokenSource _saveCts; // 取消令牌（用于终止循环）
+    private CancellationTokenSource? _saveCts; // 取消令牌（用于终止循环）
 
-    private Task _saveDataTask;
-    private int _totalPressCount;
+    private Task? _saveDataTask;
+    private ulong _totalPressCount;
     private NotifyIconData _trayIconData; // 托盘图标数据结构
 
     // 托盘相关P/Invoke变量
     private IntPtr _trayIconHandle; // 托盘图标句柄
+    
+    // 新增：存储托盘Icon实例（避免句柄失效，.NET 7无CloneHandle）
+    private System.Drawing.Icon? _trayIconInstance;
 
     public MainWindow()
     {
@@ -46,8 +50,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
             // 1. 优先初始化 windowHelper（逻辑更清晰，避免后续引用时未初始化）
             _windowHelper = new WindowInteropHelper(this);
-            // 兜底检查：确保 windowHelper 非 null
-            if (_windowHelper == null) _windowHelper = new WindowInteropHelper(this);
 
             // 2. 原有业务逻辑（保留）
             InitKeyMap();
@@ -55,11 +57,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             BindKeyControls();
             LoadSavedData();
             BindButtonsColor();
+            InitKeysTable();
             InitKeyboardHook();
 
             // 3. 统一绑定一次性 Loaded 事件（合并所有延迟初始化逻辑）
             // 核心：只绑定一次，执行后解绑，避免重复触发
-            RoutedEventHandler loadedHandler = null;
+            RoutedEventHandler? loadedHandler = null;
             loadedHandler = (s, e) =>
             {
                 // 执行窗口加载后的所有逻辑：初始化托盘 + 绑定 WndProc 钩子
@@ -86,13 +89,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public int TotalPressCount
+    public ulong TotalPressCount
     {
         get => _totalPressCount;
-        set => SetField(ref _totalPressCount, value);
+        private set => SetField(ref _totalPressCount, value);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void InitKeysTable()
+    {
+        foreach (var key in _keyMap.Values)
+        {
+            key.SetOtherKeys(_keyMap.Values);
+        }
+    }
 
     /// <summary>
     ///     启动周期性保存任务（窗口加载时调用）
@@ -131,7 +142,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             }
 
         // 等待任务完成（避免程序退出时还在保存）
-        if (_saveDataTask != null && !_saveDataTask.IsCompleted)
+        if (_saveDataTask is { IsCompleted: false })
         {
             try
             {
@@ -208,17 +219,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // 处理托盘回调消息
-        if (msg == WM_USER + 1)
+        if (msg == WmUser + 1)
             switch ((int)lParam)
             {
                 // 左键双击：显示窗口
-                case WM_LBUTTONDBLCLK:
+                case WmLButtonDblClick:
                     ShowWindow();
                     handled = true;
                     break;
 
                 // 右键单击：显示退出菜单（简化版，仅提供退出选项）
-                case WM_RBUTTONUP:
+                case WmRButtonUp:
                     ShowTrayContextMenu();
                     handled = true;
                     break;
@@ -270,12 +281,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (_isTrayIconAdded && _windowHelper != null && _trayIconData.hWnd != IntPtr.Zero)
         {
-            Shell32.Shell_NotifyIcon(Shell32.NIM_DELETE, ref _trayIconData);
+            Shell32.Shell_NotifyIcon(Shell32.NimDelete, ref _trayIconData);
             _isTrayIconAdded = false; // 重置标记
         }
 
         // 释放键盘钩子
-        _keyboardHook?.Dispose();
+        _keyboardHook.Dispose();
 
         // 保存数据
         SaveCurrentData();
@@ -290,8 +301,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // 恢复每个按键的计数
         foreach (var kvp in savedData.KeyPressCounts)
-            if (_keyMap.ContainsKey(kvp.Key))
-                _keyMap[kvp.Key].PressCount = kvp.Value;
+            if (_keyMap.TryGetValue(kvp.Key, out var value))
+                value.PressCount = kvp.Value;
 
         // 恢复总计数
         TotalPressCount = savedData.TotalPressCount;
@@ -343,7 +354,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    public void InitButtonsNameToDictEntryDict()
+    private void InitButtonsNameToDictEntryDict()
     {
         _buttonToVirtualKeyMap = new Dictionary<string, KeyboardHook.VirtualKeyCode>
         {
@@ -454,114 +465,114 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         // 第二步：所有添加操作改用TryAdd，彻底避免重复键异常
         // 0. 新增基础功能键
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Escape, new MKeyInfo(KeyboardHook.VirtualKeyCode.Escape, "Esc"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Escape, new MKeyInfo("Esc"));
 
         // 1. 功能键
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F1, new MKeyInfo(KeyboardHook.VirtualKeyCode.F1, "F1"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F2, new MKeyInfo(KeyboardHook.VirtualKeyCode.F2, "F2"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F3, new MKeyInfo(KeyboardHook.VirtualKeyCode.F3, "F3"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F4, new MKeyInfo(KeyboardHook.VirtualKeyCode.F4, "F4"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F5, new MKeyInfo(KeyboardHook.VirtualKeyCode.F5, "F5"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F6, new MKeyInfo(KeyboardHook.VirtualKeyCode.F6, "F6"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F7, new MKeyInfo(KeyboardHook.VirtualKeyCode.F7, "F7"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F8, new MKeyInfo(KeyboardHook.VirtualKeyCode.F8, "F8"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F9, new MKeyInfo(KeyboardHook.VirtualKeyCode.F9, "F9"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F10, new MKeyInfo(KeyboardHook.VirtualKeyCode.F10, "F10"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F11, new MKeyInfo(KeyboardHook.VirtualKeyCode.F11, "F11"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F12, new MKeyInfo(KeyboardHook.VirtualKeyCode.F12, "F12"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F1, new MKeyInfo("F1"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F2, new MKeyInfo("F2"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F3, new MKeyInfo("F3"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F4, new MKeyInfo("F4"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F5, new MKeyInfo("F5"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F6, new MKeyInfo("F6"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F7, new MKeyInfo("F7"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F8, new MKeyInfo("F8"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F9, new MKeyInfo("F9"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F10, new MKeyInfo("F10"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F11, new MKeyInfo("F11"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F12, new MKeyInfo("F12"));
 
         // 2. 数字/符号键
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Grave, new MKeyInfo(KeyboardHook.VirtualKeyCode.Grave, "~"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D1, new MKeyInfo(KeyboardHook.VirtualKeyCode.D1, "1"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D2, new MKeyInfo(KeyboardHook.VirtualKeyCode.D2, "2"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D3, new MKeyInfo(KeyboardHook.VirtualKeyCode.D3, "3"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D4, new MKeyInfo(KeyboardHook.VirtualKeyCode.D4, "4"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D5, new MKeyInfo(KeyboardHook.VirtualKeyCode.D5, "5"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D6, new MKeyInfo(KeyboardHook.VirtualKeyCode.D6, "6"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D7, new MKeyInfo(KeyboardHook.VirtualKeyCode.D7, "7"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D8, new MKeyInfo(KeyboardHook.VirtualKeyCode.D8, "8"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D9, new MKeyInfo(KeyboardHook.VirtualKeyCode.D9, "9"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D0, new MKeyInfo(KeyboardHook.VirtualKeyCode.D0, "0"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Minus, new MKeyInfo(KeyboardHook.VirtualKeyCode.Minus, "-"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Equals, new MKeyInfo(KeyboardHook.VirtualKeyCode.Equals, "="));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Grave, new MKeyInfo("~"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D1, new MKeyInfo("1"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D2, new MKeyInfo("2"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D3, new MKeyInfo("3"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D4, new MKeyInfo("4"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D5, new MKeyInfo("5"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D6, new MKeyInfo("6"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D7, new MKeyInfo("7"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D8, new MKeyInfo("8"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D9, new MKeyInfo("9"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D0, new MKeyInfo("0"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Minus, new MKeyInfo("-"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Equals, new MKeyInfo("="));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Backspace,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.Backspace, "Backspace"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Delete, new MKeyInfo(KeyboardHook.VirtualKeyCode.Delete, "Del"));
+            new MKeyInfo("Backspace"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Delete, new MKeyInfo("Del"));
 
         // 3. 字母/符号键
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Tab, new MKeyInfo(KeyboardHook.VirtualKeyCode.Tab, "Tab"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Q, new MKeyInfo(KeyboardHook.VirtualKeyCode.Q, "Q"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.W, new MKeyInfo(KeyboardHook.VirtualKeyCode.W, "W"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.E, new MKeyInfo(KeyboardHook.VirtualKeyCode.E, "E"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.R, new MKeyInfo(KeyboardHook.VirtualKeyCode.R, "R"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.T, new MKeyInfo(KeyboardHook.VirtualKeyCode.T, "T"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Y, new MKeyInfo(KeyboardHook.VirtualKeyCode.Y, "Y"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.U, new MKeyInfo(KeyboardHook.VirtualKeyCode.U, "U"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.I, new MKeyInfo(KeyboardHook.VirtualKeyCode.I, "I"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.O, new MKeyInfo(KeyboardHook.VirtualKeyCode.O, "O"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.P, new MKeyInfo(KeyboardHook.VirtualKeyCode.P, "P"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Tab, new MKeyInfo("Tab"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Q, new MKeyInfo("Q"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.W, new MKeyInfo("W"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.E, new MKeyInfo("E"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.R, new MKeyInfo("R"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.T, new MKeyInfo("T"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Y, new MKeyInfo("Y"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.U, new MKeyInfo("U"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.I, new MKeyInfo("I"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.O, new MKeyInfo("O"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.P, new MKeyInfo("P"));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LeftBracket,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.LeftBracket, "["));
+            new MKeyInfo("["));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.RightBracket,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.RightBracket, "]"));
+            new MKeyInfo("]"));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Backslash,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.Backslash, @"\ |"));
+            new MKeyInfo(@"\ |"));
 
         // 4. 大小写行
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.CapsLock,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.CapsLock, "Caps"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.A, new MKeyInfo(KeyboardHook.VirtualKeyCode.A, "A"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.S, new MKeyInfo(KeyboardHook.VirtualKeyCode.S, "S"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D, new MKeyInfo(KeyboardHook.VirtualKeyCode.D, "D"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F, new MKeyInfo(KeyboardHook.VirtualKeyCode.F, "F"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.G, new MKeyInfo(KeyboardHook.VirtualKeyCode.G, "G"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.H, new MKeyInfo(KeyboardHook.VirtualKeyCode.H, "H"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.J, new MKeyInfo(KeyboardHook.VirtualKeyCode.J, "J"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.K, new MKeyInfo(KeyboardHook.VirtualKeyCode.K, "K"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.L, new MKeyInfo(KeyboardHook.VirtualKeyCode.L, "L"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Semicolon, new MKeyInfo(KeyboardHook.VirtualKeyCode.Semicolon, ";"));
+            new MKeyInfo("Caps"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.A, new MKeyInfo("A"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.S, new MKeyInfo("S"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.D, new MKeyInfo("D"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.F, new MKeyInfo("F"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.G, new MKeyInfo("G"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.H, new MKeyInfo("H"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.J, new MKeyInfo("J"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.K, new MKeyInfo("K"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.L, new MKeyInfo("L"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Semicolon, new MKeyInfo(";"));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Apostrophe,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.Apostrophe, "'"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Slash, new MKeyInfo(KeyboardHook.VirtualKeyCode.Slash, "/"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Enter, new MKeyInfo(KeyboardHook.VirtualKeyCode.Enter, "Enter"));
+            new MKeyInfo("'"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Slash, new MKeyInfo("/"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Enter, new MKeyInfo("Enter"));
 
         // 5. 控制键行
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LShiftKey,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.LShiftKey, "Shift"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Z, new MKeyInfo(KeyboardHook.VirtualKeyCode.Z, "Z"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.X, new MKeyInfo(KeyboardHook.VirtualKeyCode.X, "X"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.C, new MKeyInfo(KeyboardHook.VirtualKeyCode.C, "C"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.V, new MKeyInfo(KeyboardHook.VirtualKeyCode.V, "V"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.B, new MKeyInfo(KeyboardHook.VirtualKeyCode.B, "B"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.N, new MKeyInfo(KeyboardHook.VirtualKeyCode.N, "N"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.M, new MKeyInfo(KeyboardHook.VirtualKeyCode.M, "M"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Comma, new MKeyInfo(KeyboardHook.VirtualKeyCode.Comma, ","));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Period, new MKeyInfo(KeyboardHook.VirtualKeyCode.Period, "."));
+            new MKeyInfo("Shift"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Z, new MKeyInfo("Z"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.X, new MKeyInfo("X"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.C, new MKeyInfo("C"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.V, new MKeyInfo("V"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.B, new MKeyInfo("B"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.N, new MKeyInfo("N"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.M, new MKeyInfo("M"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Comma, new MKeyInfo(","));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Period, new MKeyInfo("."));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.OemQuestion,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.OemQuestion, "?"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Up, new MKeyInfo(KeyboardHook.VirtualKeyCode.Up, "↑"));
+            new MKeyInfo("?"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Up, new MKeyInfo("↑"));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.RShiftKey,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.RShiftKey, "Shift"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.PageUp, new MKeyInfo(KeyboardHook.VirtualKeyCode.PageUp, "PgUp"));
+            new MKeyInfo("Shift"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.PageUp, new MKeyInfo("PgUp"));
 
         // 6. 空格/控制键行
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LControlKey,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.LControlKey, "Ctrl"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LWin, new MKeyInfo(KeyboardHook.VirtualKeyCode.LWin, "Win"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LMenu, new MKeyInfo(KeyboardHook.VirtualKeyCode.LMenu, "Alt"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Space, new MKeyInfo(KeyboardHook.VirtualKeyCode.Space, " "));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.RMenu, new MKeyInfo(KeyboardHook.VirtualKeyCode.RMenu, "AltGr"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Apps, new MKeyInfo(KeyboardHook.VirtualKeyCode.Apps, "Menu"));
+            new MKeyInfo("Ctrl"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LWin, new MKeyInfo("Win"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.LMenu, new MKeyInfo("Alt"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Space, new MKeyInfo(" "));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.RMenu, new MKeyInfo("AltGr"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Apps, new MKeyInfo("Menu"));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.RControlKey,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.RControlKey, "Ctrl"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Left, new MKeyInfo(KeyboardHook.VirtualKeyCode.Left, "←"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Down, new MKeyInfo(KeyboardHook.VirtualKeyCode.Down, "↓"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Right, new MKeyInfo(KeyboardHook.VirtualKeyCode.Right, "→"));
+            new MKeyInfo("Ctrl"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Left, new MKeyInfo("←"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Down, new MKeyInfo("↓"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Right, new MKeyInfo("→"));
         _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.PageDown,
-            new MKeyInfo(KeyboardHook.VirtualKeyCode.PageDown, "PgDn"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Home, new MKeyInfo(KeyboardHook.VirtualKeyCode.Home, "Home"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.End, new MKeyInfo(KeyboardHook.VirtualKeyCode.End, "End"));
-        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Insert, new MKeyInfo(KeyboardHook.VirtualKeyCode.Insert, "Ins"));
+            new MKeyInfo("PgDn"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Home, new MKeyInfo("Home"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.End, new MKeyInfo("End"));
+        _keyMap.TryAdd(KeyboardHook.VirtualKeyCode.Insert, new MKeyInfo("Ins"));
     }
 
     /// <summary>
@@ -682,9 +693,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 // 跨线程更新UI：使用Dispatcher
                 Dispatcher.Invoke(() =>
                 {
-                    if (_keyMap.ContainsKey(e.Key))
+                    if (_keyMap.TryGetValue(e.Key, out var keyInfo))
                     {
-                        _keyMap[e.Key].IsPressed = true;
+                        keyInfo.IsPressed = true;
                         TotalPressCount += 1;
                     }
                 });
@@ -700,6 +711,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                     {
                         key.IsPressed = false;
                         key.PressCount += 1;
+                        UpdateAllKeysColor();
                     }
                 });
             };
@@ -707,6 +719,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         catch (Exception ex)
         {
             MessageBox.Show($"键盘钩子初始化失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    void UpdateAllKeysColor()
+    {
+        foreach (var key in _keyMap.Values)
+        {
+            key.UpdateColor();
         }
     }
 
@@ -726,10 +746,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private async void ButtonBase_OnClick(object sender, RoutedEventArgs e)
     {
-        SaveCurrentData();
-        Alert.Text = "数据已保存！";
-        await Task.Delay(1000);
-        Alert.Text = string.Empty;
+        try
+        {
+            SaveCurrentData();
+            Alert.Text = "数据已保存！";
+            await Task.Delay(1000);
+            Alert.Text = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            Alert.Text = "异常！";
+            MessageBox.Show($"未知的异常：{exception.Message}", "致命错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            await Task.Delay(1000);
+            Alert.Text = string.Empty;
+        }
     }
 
     protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -737,26 +767,32 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
-    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
         OnPropertyChanged(propertyName);
-        return true;
     }
 
     #region 清理资源（新增：防止内存泄漏）
 
     protected override void OnClosed(EventArgs e)
     {
-        if (_hwndSource != null) _hwndSource.RemoveHook(WndProc);
-
         // 移除托盘图标（如果已添加）
         if (_isTrayIconAdded && _windowHelper != null && _trayIconData.hWnd != IntPtr.Zero)
         {
-            Shell32.Shell_NotifyIcon(Shell32.NIM_DELETE, ref _trayIconData);
+            Shell32.Shell_NotifyIcon(Shell32.NimDelete, ref _trayIconData);
             _isTrayIconAdded = false;
         }
+
+        // 销毁自定义图标句柄，释放内存
+        if (_trayIconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(_trayIconHandle);
+            _trayIconHandle = IntPtr.Zero;
+        }
+        
+        _trayIconInstance?.Dispose();
 
         base.OnClosed(e);
     }
@@ -764,6 +800,54 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     #endregion
 
     #region 核心功能：WPF原生系统托盘（P/Invoke实现）
+    
+    /// <summary>
+    /// 从项目资源加载ICO图标并获取其句柄
+    /// </summary>
+    /// <returns>图标句柄（IntPtr），加载失败返回IntPtr.Zero</returns>
+    private IntPtr LoadTrayIconFromResource()
+    {
+        try
+        {
+            // 加载Resource目录下的app-icon.ico（注意资源的生成操作需设为"Resource"）
+            var iconUri = new Uri("pack://application:,,,/Resource/app-icon.ico", UriKind.RelativeOrAbsolute);
+            var iconStream = Application.GetResourceStream(iconUri)?.Stream;
+            if (iconStream == null)
+            {
+                MessageBox.Show("未找到Resource/app-icon.ico图标文件，请检查文件路径和生成操作设置", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return IntPtr.Zero;
+            }
+
+            // 将流转换为Icon对象，并获取其句柄
+            using var memoryStream = new MemoryStream();
+            iconStream.CopyTo(memoryStream);
+            memoryStream.Seek(0, SeekOrigin.Begin); // 重置流到起始位置
+
+            // 3. 创建Icon（指定16x16尺寸，适配系统托盘）
+            // 优先尝试16x16（托盘标准尺寸），失败则用默认尺寸
+            System.Drawing.Icon icon;
+            try
+            {
+                // 方式1：指定16x16尺寸（推荐）
+                icon = new System.Drawing.Icon(memoryStream, 16, 16);
+            }
+            catch
+            {
+                // 方式2：使用ICO文件默认尺寸（兜底）
+                memoryStream.Seek(0, SeekOrigin.Begin);
+                icon = new System.Drawing.Icon(memoryStream);
+            }
+
+            _trayIconInstance = icon;
+
+            return icon.Handle;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"加载托盘图标失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            return IntPtr.Zero;
+        }
+    }
 
     /// <summary>
     ///     初始化WPF系统托盘图标
@@ -777,44 +861,23 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         // 初始化托盘数据结构
+        _trayIconHandle = LoadTrayIconFromResource();
         _trayIconData.cbSize = (uint)Marshal.SizeOf(_trayIconData);
         _trayIconData.hWnd = _windowHelper.Handle;
         _trayIconData.uID = 1001; // 托盘图标唯一ID
-        _trayIconData.uFlags = NotifyIconData.NIF_MESSAGE | NotifyIconData.NIF_TIP;
-        _trayIconData.uCallbackMessage = WM_USER + 1; // 托盘回调消息ID
+        _trayIconData.uFlags = NotifyIconData.NifMessage | NotifyIconData.NifTip | NotifyIconData.NifIcon;
+        _trayIconData.uCallbackMessage = WmUser + 1; // 托盘回调消息ID
         _trayIconData.szTip = "虚拟键盘监听工具"; // 托盘提示文本
+        _trayIconData.hIcon = _trayIconHandle;
 
         // 修复点5：添加空值检查，确保Shell_NotifyIcon调用安全
         if (_trayIconData.hWnd != IntPtr.Zero)
         {
-            var addSuccess = Shell32.Shell_NotifyIcon(Shell32.NIM_ADD, ref _trayIconData);
+            var addSuccess = Shell32.Shell_NotifyIcon(Shell32.NimAdd, ref _trayIconData);
             if (addSuccess) _isTrayIconAdded = true; // 只有添加成功才标记
+            else MessageBox.Show("添加系统托盘失败", "提示", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
-
-    // 系统图标枚举
-    private enum StockIconId : uint
-    {
-        SIID_APPLICATION = 0, // 默认应用程序图标
-        SIID_HAND = 10,
-        SIID_QUESTION = 11,
-        SIID_EXCLAMATION = 12,
-        SIID_INFORMATION = 13
-    }
-
-    // 系统图标结构体
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct SHSTOCKICONINFO
-    {
-        public uint cbSize;
-        public IntPtr hIcon;
-        public int iSysImageIndex;
-        public int iIcon;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string szPath;
-    }
-
     #endregion
 
     #region P/Invoke 结构体和API（系统托盘）
@@ -849,9 +912,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         public uint dwInfoFlags;
 
         // 常量定义
-        public const uint NIF_ICON = 0x00000002;
-        public const uint NIF_MESSAGE = 0x00000001;
-        public const uint NIF_TIP = 0x00000004;
+        public const uint NifIcon = 0x00000002;
+        public const uint NifMessage = 0x00000001;
+        public const uint NifTip = 0x00000004;
     }
 
     /// <summary>
@@ -859,8 +922,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// </summary>
     private static class Shell32
     {
-        public const uint NIM_ADD = 0x00000000;
-        public const uint NIM_DELETE = 0x00000002;
+        public const uint NimAdd = 0x00000000;
+        public const uint NimDelete = 0x00000002;
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         public static extern bool Shell_NotifyIcon(uint dwMessage, ref NotifyIconData lpData);

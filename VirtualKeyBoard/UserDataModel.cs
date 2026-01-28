@@ -7,12 +7,12 @@ public class UserDataModel
     /// <summary>
     ///     每个按键的按下次数（键：虚拟键码，值：次数）
     /// </summary>
-    public Dictionary<KeyboardHook.VirtualKeyCode, int> KeyPressCounts { get; set; } = new();
+    public Dictionary<KeyboardHook.VirtualKeyCode, ulong> KeyPressCounts { get; set; } = new();
 
     /// <summary>
     ///     总按下次数
     /// </summary>
-    public int TotalPressCount { get; set; } = 0;
+    public ulong TotalPressCount { get; set; }
 
     /// <summary>
     ///     最后保存时间

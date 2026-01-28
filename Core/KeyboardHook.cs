@@ -6,7 +6,7 @@ namespace Core;
 /// <summary>
 ///     .NET 8+ Windows低级键盘钩子实现（修正版）
 /// </summary>
-public class KeyboardHook : IDisposable
+public sealed class KeyboardHook : IDisposable
 {
     #region 完整的Windows虚拟按键码枚举
 
@@ -20,10 +20,6 @@ public class KeyboardHook : IDisposable
         BACK = 0x08, // Backspace
         TAB = 0x09, // Tab
         RETURN = 0x0D, // Enter/Return（核心键，统一用RETURN，代码里映射Enter）
-        SHIFT = 0x10, // Shift
-        CONTROL = 0x11, // Ctrl
-        MENU = 0x12, // Alt
-        PAUSE = 0x13, // Pause
         CAPITAL = 0x14, // Caps Lock
         ESCAPE = 0x1B, // Esc
         SPACE = 0x20, // Space
@@ -185,7 +181,7 @@ public class KeyboardHook : IDisposable
             if (hModule == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "获取模块句柄失败");
 
             // 安装全局低级键盘钩子
-            _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _hookProc, hModule, 0);
+            _hookId = SetWindowsHookEx(WH_KEYBOARD_LL, _hookProc!, hModule, 0);
 
             // 检查钩子是否安装成功
             if (_hookId == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "安装键盘钩子失败");
@@ -238,24 +234,17 @@ public class KeyboardHook : IDisposable
     /// <summary>
     ///     键盘事件参数类
     /// </summary>
-    public class KeyEventArgs : EventArgs
+    public class KeyEventArgs(VirtualKeyCode key, uint scanCode, bool isSystemKey, bool isKeyDown)
+        : EventArgs
     {
-        public KeyEventArgs(VirtualKeyCode key, uint scanCode, bool isSystemKey, bool isKeyDown)
-        {
-            Key = key;
-            ScanCode = scanCode;
-            IsSystemKey = isSystemKey;
-            IsKeyDown = isKeyDown;
-        }
-
         public KeyEventArgs(VirtualKeyCode key) : this(key, 0, false, true)
         {
         }
 
-        public VirtualKeyCode Key { get; }
-        public uint ScanCode { get; }
-        public bool IsSystemKey { get; }
-        public bool IsKeyDown { get; }
+        public VirtualKeyCode Key { get; } = key;
+        public uint ScanCode { get; } = scanCode;
+        public bool IsSystemKey { get; } = isSystemKey;
+        public bool IsKeyDown { get; } = isKeyDown;
         public bool IsKeyUp => !IsKeyDown;
         public bool Handled { get; set; } = false;
         public bool SuppressKeyPress { get; set; } = false;
@@ -281,7 +270,7 @@ public class KeyboardHook : IDisposable
     private readonly object _lockObj = new();
 
     // 钩子回调委托（保持引用防止GC）
-    private LowLevelKeyboardProc _hookProc;
+    private LowLevelKeyboardProc? _hookProc;
 
     // 钩子句柄
     private IntPtr _hookId = IntPtr.Zero;
@@ -324,12 +313,12 @@ public class KeyboardHook : IDisposable
     /// <summary>
     ///     键盘按键按下事件（注意：事件在非UI线程触发）
     /// </summary>
-    public event EventHandler<KeyEventArgs> KeyDown;
+    public event EventHandler<KeyEventArgs>? KeyDown;
 
     /// <summary>
     ///     键盘按键释放事件（注意：事件在非UI线程触发）
     /// </summary>
-    public event EventHandler<KeyEventArgs> KeyUp;
+    public event EventHandler<KeyEventArgs>? KeyUp;
 
     #endregion
 
@@ -348,7 +337,7 @@ public class KeyboardHook : IDisposable
     ///     释放资源（核心方法）
     /// </summary>
     /// <param name="disposing">true=手动释放（托管+非托管），false=GC回收（仅非托管）</param>
-    protected virtual void Dispose(bool disposing)
+    private void Dispose(bool disposing)
     {
         lock (_lockObj)
         {
