@@ -334,24 +334,21 @@ public partial class MainWindow : INotifyPropertyChanged
 
     private void BindButtonsColor()
     {
-        if (Content is Grid grid)
-        {
-            var innerGrid = grid.Children.OfType<Border>().FirstOrDefault()?.Child as Grid;
-            if (innerGrid == null) return;
+        if (Content is not Grid grid) return;
+        if (grid.Children.OfType<Border>().FirstOrDefault()?.Child is not Grid innerGrid) return;
 
-            foreach (var child in innerGrid.Children.OfType<Panel>().SelectMany(x => x.Children.OfType<Button>()))
-                if (_buttonToVirtualKeyMap.TryGetValue(child.Name, out var virtualKey))
-                    if (_keyMap.TryGetValue(virtualKey, out var keyInfo))
+        foreach (var child in innerGrid.Children.OfType<Panel>().SelectMany(x => x.Children.OfType<Button>()))
+            if (_buttonToVirtualKeyMap.TryGetValue(child.Name, out var virtualKey))
+                if (_keyMap.TryGetValue(virtualKey, out var keyInfo))
+                {
+                    var binding = new Binding
                     {
-                        var binding = new Binding
-                        {
-                            Source = keyInfo,
-                            Path = new PropertyPath("BackgroundColor"),
-                            Mode = BindingMode.OneWay
-                        };
-                        BindingOperations.SetBinding(child, BackgroundProperty, binding);
-                    }
-        }
+                        Source = keyInfo,
+                        Path = new PropertyPath("BackgroundColor"),
+                        Mode = BindingMode.OneWay
+                    };
+                    BindingOperations.SetBinding(child, BackgroundProperty, binding);
+                }
     }
 
     private void InitButtonsNameToDictEntryDict()

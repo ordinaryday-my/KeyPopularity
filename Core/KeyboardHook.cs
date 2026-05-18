@@ -293,7 +293,7 @@ public sealed class KeyboardHook : IDisposable
 
     // 获取当前模块句柄
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    private static extern IntPtr GetModuleHandle(string lpModuleName);
+    private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
     // 键盘事件结构体
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

@@ -1,6 +1,6 @@
 ﻿using System.IO;
+using System.Text.Json;
 using System.Windows;
-using Newtonsoft.Json;
 
 namespace VirtualKeyBoard;
 
@@ -22,11 +22,11 @@ public static class DataPersistenceService
         try
         {
             // 创建目录（如果不存在）
-            var directory = Path.GetDirectoryName(DataFilePath) ;
+            var directory = Path.GetDirectoryName(DataFilePath);
             if (directory != null && !Directory.Exists(directory)) Directory.CreateDirectory(directory);
 
-            // 序列化JSON（格式化输出，便于查看）
-            var json = JsonConvert.SerializeObject(data, Formatting.Indented);
+            // 序列化JSON（使用源生成器，零反射）
+            var json = JsonSerializer.Serialize(data, MyJsonContext.Default.UserDataModel);
 
             // 写入文件（覆盖原有内容）
             File.WriteAllText(DataFilePath, json);
@@ -50,7 +50,7 @@ public static class DataPersistenceService
 
             // 读取文件并反序列化
             var json = File.ReadAllText(DataFilePath);
-            return JsonConvert.DeserializeObject<UserDataModel>(json) ?? new UserDataModel();
+            return JsonSerializer.Deserialize(json, MyJsonContext.Default.UserDataModel) ?? new UserDataModel();
         }
         catch (Exception ex)
         {
